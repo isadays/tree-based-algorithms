@@ -92,7 +92,7 @@ The pipeline performs Population Stability Index (PSI) analysis across years to 
 - Calculating PSI for the group distribution in each year relative to the earliest (baseline) year
 
 ### 10. MLflow Experiment Tracking
-Every pipeline run logs to MLflow under the experiment configured in `config.mlflow_experiment_name`, using the tracking store at `config.mlflow_tracking_uri`. Each run logs:
+Every pipeline run logs to MLflow under the experiment configured in `config.mlflow_experiment_name`, using the tracking store at `config.mlflow_tracking_uri` (a local `mlruns/` folder by default). Each run logs:
 - dataset split sizes and feature count
 - the best validation KS found by Optuna, and the final model's hyperparameters
 - performance metrics for every split (prefixed by split name, e.g. `test_ks`, `oot_roc_auc`)
@@ -100,7 +100,13 @@ Every pipeline run logs to MLflow under the experiment configured in `config.mlf
 - all output tables (metrics, feature importance, group summary, group feature importance/profiles, PSI) as CSV artifacts
 - the SHAP summary plot image
 
-To inspect runs locally:
+The `MLFLOW_TRACKING_URI` environment variable, if set, takes precedence over `config.mlflow_tracking_uri` — use it to point runs at a tracking server instead of the local folder:
+```bash
+mlflow server --port 5000               # in one terminal
+MLFLOW_TRACKING_URI=http://127.0.0.1:5000 python -m src.main   # in another
+```
+
+To inspect a local file-based store instead:
 ```bash
 mlflow ui --backend-store-uri <config.mlflow_tracking_uri>
 ```
