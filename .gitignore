@@ -30,6 +30,7 @@ mlartifacts/
 mlruns/
 xgboost-financial-sector/output/
 xgboost-financial-sector/data.parquet
+xgboost-financial-sector/raw_data/
 # PyInstaller
 #  Usually these files are written by a python script from a template
 #  before PyInstaller builds the exe, so as to inject date/other infos into it.
