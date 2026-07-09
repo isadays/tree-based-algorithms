@@ -57,30 +57,32 @@ def add_trend_features(df: pd.DataFrame, config: ProjectConfig) -> pd.DataFrame:
         pd.DataFrame: DataFrame with added trend features.
     """
     enriched: Any = df.sort_values([config.id_column, config.date_column]).copy()
-    numerical_features : list[str] = [col for col in config.numerical_features if col not in {config.target_column} and col in enriched.columns]
+    numerical_features: list[str] = [col for col in config.numerical_features if col not in {config.target_column} and col in enriched.columns]
     for column in numerical_features:
         grouped: Any = enriched.groupby(config.id_column)[column]
-        enriched[f"{column}_lag_1"] = grouped.shift(1)
-        enriched[f"{column}_diff_1"] =enriched[column] - enriched[f"{column}_lag_1"]
+        shifted: Any = grouped.shift(1)
+        enriched[f"{column}_lag_1"] = shifted
+        enriched[f"{column}_diff_1"] = enriched[column] - enriched[f"{column}_lag_1"]
         for window in config.trend_windows:
-            rolling: Any = grouped.shift(1).rolling(window=window, min_periods=1)
+            # Roll within each client's shifted series so windows never mix
+            # observations across different client_ids.
+            rolling: Any = shifted.groupby(enriched[config.id_column]).rolling(window=window, min_periods=1)
             enriched[f"{column}_rolling_mean_{window}"] = rolling.mean().reset_index(level=0, drop=True)
             enriched[f"{column}_rolling_std_{window}"] = rolling.std().reset_index(level=0, drop=True)
             enriched[f"{column}_trend_ratio_{window}"] = np.where(
-
-                enriched[f"{column}_roll_mean_{window}"].abs()>1e-9,
+                enriched[f"{column}_rolling_mean_{window}"].abs() > 1e-9,
                 enriched[column] / enriched[f"{column}_rolling_mean_{window}"],
-                np.nan  
+                np.nan
             )
     return enriched
 
-def prepare_modeling_dataset(df: pd.DataFrame, config: ProjectConfig) -> DatasetSplit:
+def prepare_modeling_dataset(df: pd.DataFrame, config: ProjectConfig) -> pd.DataFrame:
     """
     Prepare the dataset for modeling by adding features and dropping unnecessary columns.
     """
     prepared: Any = add_calendar_features(df, config.date_column)
     prepared = add_trend_features(prepared, config)
-    prepared:Any = prepared.drop(columns=config.drop_features, errors='ignore')
+    prepared: Any = prepared.drop(columns=config.drop_features, errors='ignore')
     return prepared
 
 def split_dataset(df: pd.DataFrame, config: ProjectConfig) -> DatasetSplit:
@@ -97,9 +99,9 @@ def split_dataset(df: pd.DataFrame, config: ProjectConfig) -> DatasetSplit:
     working_df: Any = df.copy()
     working_df["reference_year"] = working_df[config.date_column].dt.year
     if config.oot_year is not None:
-        oot_year: int = int(working_df["reference_year"].max())
-    else:
         oot_year: int = config.oot_year
+    else:
+        oot_year: int = int(working_df["reference_year"].max())
     oot: Any = working_df[working_df["reference_year"] == oot_year].copy()
     dev: Any = working_df[working_df["reference_year"] < oot_year].copy()
     train_df, temp_df = train_test_split(
@@ -122,7 +124,7 @@ def split_dataset(df: pd.DataFrame, config: ProjectConfig) -> DatasetSplit:
         oot=oot.reset_index(drop=True)
     )
 
-def build_feature_matrix(df: pd.DataFrame, config: ProjectConfig) -> Tuple[pd.DataFrame, pd.Series,List[str]]:
+def build_feature_matrix(df: pd.DataFrame, config: ProjectConfig) -> Tuple[pd.DataFrame, pd.Series, List[str]]:
     """
     Build the feature matrix (X) and target vector (y) for modeling.
 
@@ -133,13 +135,13 @@ def build_feature_matrix(df: pd.DataFrame, config: ProjectConfig) -> Tuple[pd.Da
     Returns:
         Tuple[pd.DataFrame, pd.Series, List[str]]: Feature matrix (X), target vector (y), and list of feature names.
     """
-    exclude:set[str]= {
+    exclude: set[str] = {
         config.id_column,
         config.date_column,
         config.target_column
     }
     feature_columns: List[str] = [col for col in df.columns if col not in exclude]
-    X: Any = pd.get_dummies(df[feature_columns], columns=config.categorical_features,dummy_na=True)
+    X: Any = pd.get_dummies(df[feature_columns], columns=config.categorical_features, dummy_na=True)
     y: Any = df[config.target_column].astype(int)
     return X, y, X.columns.tolist()
 
@@ -156,8 +158,6 @@ def align_feature_matrices(matrices: Dict[str, pd.DataFrame]) -> Dict[str, pd.Da
     all_columns: list[Any] = sorted({column for matrix in matrices.values() for column in matrix.columns})
 
     return {
-        name: np.matrix.reindex(columns=all_columns, fill_value=0)
+        name: matrix.reindex(columns=all_columns, fill_value=0)
         for name, matrix in matrices.items()
     }
-
-

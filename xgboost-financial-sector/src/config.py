@@ -8,7 +8,7 @@ class ProjectConfig:
     """
     Project configuration for the evaluation framework.
     """
-    data_dir: Path = Path("data.parquet")
+    data_path: Path = Path("data.parquet")
     output_dir: Path = Path("output")
     id_column: str = "client_id"
     date_column: str = "date"
@@ -17,13 +17,13 @@ class ProjectConfig:
     validation_size: float = 0.2
     test_size: float = 0.2
     random_seed: int = 42
-    score_bins : int = 10
+    score_bins: int = 10
     psi_bins: int = 10
     categorical_features: List[str] = field(default_factory=list)
     numerical_features: List[str] = field(default_factory=list)
-    trend_windows: List[str] = field(default_factory=lambda:[3,6,12])
+    trend_windows: List[int] = field(default_factory=lambda: [3, 6, 12])
     drop_features: List[str] = field(default_factory=list)
-    model_params:dict = field(default_factory=lambda: {
+    model_params: dict = field(default_factory=lambda: {
         "objective": "binary:logistic",
         "eval_metric": "auc",
         "learning_rate": 0.1,
@@ -34,3 +34,10 @@ class ProjectConfig:
         "random_state": 42,
     })
 
+    # MLflow tracking
+    mlflow_tracking_uri: str = "mlruns"
+    mlflow_experiment_name: str = "xgboost-financial-sector"
+
+    # Optuna hyperparameter search (objective: maximize validation KS)
+    optuna_n_trials: int = 50
+    optuna_timeout: Optional[int] = None
