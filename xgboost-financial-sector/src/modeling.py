@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import Any, List
+from typing import Any, List, Tuple
 import pandas as pd
 
 from xgboost import XGBClassifier
@@ -70,3 +70,53 @@ def get_global_feature_importance(model: XGBClassifier, feature_names: List[str]
         "importance_cover": [cover_scores.get(name, 0.0) for name in feature_names],
     })
     return importance.sort_values(by="importance_gain", ascending=False).reset_index(drop=True)
+
+def prune_dominant_features(
+    X_train: pd.DataFrame,
+    y_train: pd.Series,
+    X_validation: pd.DataFrame,
+    y_validation: pd.Series,
+    config: ProjectConfig,
+    max_importance_share: float,
+    max_iterations: int = 10,
+) -> Tuple[XGBClassifier, List[str], List[str]]:
+    """
+    Train, then repeatedly drop any feature whose share of total gain
+    importance exceeds max_importance_share and retrain, until no feature
+    does (or max_iterations is reached). Guards against a single feature
+    dominating the model, and against a correlated feature taking over as
+    the new dominant one once the first is removed.
+
+    Args:
+        X_train, y_train, X_validation, y_validation: Training/validation data.
+        config (ProjectConfig): Configuration for the project (model_params).
+        max_importance_share (float): Maximum allowed share of total gain
+            importance for any single feature, e.g. 0.4 for 40%.
+        max_iterations (int): Safety cap on the number of retrain rounds.
+
+    Returns:
+        Tuple[XGBClassifier, List[str], List[str]]: The final model, the
+            feature names it was trained on, and the list of features dropped
+            (in drop order).
+    """
+    feature_names: List[str] = list(X_train.columns)
+    dropped: List[str] = []
+    model: XGBClassifier = train_xgboost_model(X_train, y_train, X_validation, y_validation, config)
+
+    for _ in range(max_iterations):
+        importance: pd.DataFrame = get_global_feature_importance(model, feature_names)
+        total_gain: float = importance["importance_gain"].sum()
+        if total_gain <= 0:
+            break
+        offenders: List[str] = importance.loc[
+            importance["importance_gain"] / total_gain > max_importance_share, "feature"
+        ].tolist()
+        if not offenders:
+            break
+        dropped.extend(offenders)
+        feature_names = [name for name in feature_names if name not in offenders]
+        model = train_xgboost_model(
+            X_train[feature_names], y_train, X_validation[feature_names], y_validation, config
+        )
+
+    return model, feature_names, dropped

@@ -16,7 +16,7 @@ from src.feature_importance import (
     rank_feature_importance_by_group
 )
 from src.hyperparameter_tuning import best_model_params, run_optuna_search
-from src.modeling import get_global_feature_importance, score_dataset, train_xgboost_model
+from src.modeling import get_global_feature_importance, prune_dominant_features, score_dataset, train_xgboost_model
 from src.performance_metrics import calculate_metrics_by_split
 from src.segmentation import assign_homogeneous_groups, summarize_groups
 from src.stability import calculate_group_psi_over_time
@@ -54,7 +54,7 @@ def run_pipeline(config: ProjectConfig) -> None:
             "validation_observations": len(X_validation),
             "test_observations": len(X_test),
             "oot_observations": len(X_oot),
-            "n_features": len(aligned_matrices["train"].columns),
+            "n_features_before_pruning": len(aligned_matrices["train"].columns),
             "optuna_n_trials": config.optuna_n_trials,
         })
 
@@ -69,12 +69,30 @@ def run_pipeline(config: ProjectConfig) -> None:
         mlflow.log_params({f"model_{key}": value for key, value in final_params.items()})
         final_config: ProjectConfig = replace(config, model_params=final_params)
 
-        # 2. Train the final model with the tuned hyperparameters.
-        model = train_xgboost_model(
-            aligned_matrices["train"], y_train,
-            aligned_matrices["validation"], y_validation,
-            final_config,
-        )
+        # 2. Train the final model with the tuned hyperparameters, dropping any
+        # feature whose gain-importance share exceeds the configured threshold
+        # (retrained until no single feature dominates, or the iteration cap
+        # is hit).
+        if config.max_feature_importance_share is not None:
+            model, final_feature_names, dropped_features = prune_dominant_features(
+                aligned_matrices["train"], y_train,
+                aligned_matrices["validation"], y_validation,
+                final_config,
+                max_importance_share=config.max_feature_importance_share,
+                max_iterations=config.max_feature_pruning_iterations,
+            )
+        else:
+            model = train_xgboost_model(
+                aligned_matrices["train"], y_train,
+                aligned_matrices["validation"], y_validation,
+                final_config,
+            )
+            final_feature_names = aligned_matrices["train"].columns.tolist()
+            dropped_features = []
+
+        aligned_matrices = {name: matrix[final_feature_names] for name, matrix in aligned_matrices.items()}
+        mlflow.log_param("dropped_dominant_features", ", ".join(dropped_features) or "none")
+        mlflow.log_param("n_features_after_pruning", len(final_feature_names))
         log_xgboost_model(model)
 
         # 3. Performance metrics by split (accuracy, precision, recall, f1, roc_auc, ks).
@@ -85,7 +103,7 @@ def run_pipeline(config: ProjectConfig) -> None:
 
         # 4. Global feature importance.
         feature_importance_df: pd.DataFrame = get_global_feature_importance(
-            model, feature_names=aligned_matrices["train"].columns.tolist()
+            model, feature_names=final_feature_names
         )
         feature_importance_df.to_parquet(config.output_dir / "global_feature_importance.parquet.gzip", index=False)
         log_dataframe_artifact(feature_importance_df, "global_feature_importance.csv")

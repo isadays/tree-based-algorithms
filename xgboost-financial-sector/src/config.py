@@ -57,3 +57,8 @@ class ProjectConfig:
     # Optuna hyperparameter search (objective: maximize validation KS)
     optuna_n_trials: int = 50
     optuna_timeout: Optional[int] = None
+
+    # If a single feature's share of total gain importance exceeds this,
+    # drop it and retrain (repeated until none does). None disables this.
+    max_feature_importance_share: Optional[float] = 0.40
+    max_feature_pruning_iterations: int = 10
