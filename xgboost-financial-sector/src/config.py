@@ -1,0 +1,36 @@
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import List, Optional
+
+
+@dataclass
+class ProjectConfig:
+    """
+    Project configuration for the evaluation framework.
+    """
+    data_dir: Path = Path("data.parquet")
+    output_dir: Path = Path("output")
+    id_column: str = "client_id"
+    date_column: str = "date"
+    target_column: str = "target"
+    oot_year: Optional[int] = None
+    validation_size: float = 0.2
+    test_size: float = 0.2
+    random_seed: int = 42
+    score_bins : int = 10
+    psi_bins: int = 10
+    categorical_features: List[str] = field(default_factory=list)
+    numerical_features: List[str] = field(default_factory=list)
+    trend_windows: List[str] = field(default_factory=lambda:[3,6,12])
+    drop_features: List[str] = field(default_factory=list)
+    model_params:dict = field(default_factory=lambda: {
+        "objective": "binary:logistic",
+        "eval_metric": "auc",
+        "learning_rate": 0.1,
+        "max_depth": 6,
+        "n_estimators": 100,
+        "subsample": 0.8,
+        "colsample_bytree": 0.8,
+        "random_state": 42,
+    })
+
