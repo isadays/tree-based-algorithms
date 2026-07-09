@@ -1,4 +1,5 @@
 from __future__ import annotations
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -12,9 +13,12 @@ from src.config import ProjectConfig
 
 def configure_mlflow(config: ProjectConfig) -> None:
     """
-    Point MLflow at the project's tracking store and experiment.
+    Point MLflow at the project's tracking store and experiment. The
+    MLFLOW_TRACKING_URI environment variable, if set, takes precedence over
+    config.mlflow_tracking_uri (matching MLflow's own convention).
     """
-    mlflow.set_tracking_uri(config.mlflow_tracking_uri)
+    tracking_uri: str = os.environ.get("MLFLOW_TRACKING_URI", config.mlflow_tracking_uri)
+    mlflow.set_tracking_uri(tracking_uri)
     mlflow.set_experiment(config.mlflow_experiment_name)
 
 def log_dataframe_artifact(df: pd.DataFrame, filename: str, artifact_path: str | None = None) -> None:

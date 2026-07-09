@@ -19,8 +19,10 @@ class ProjectConfig:
     random_seed: int = 42
     score_bins: int = 10
     psi_bins: int = 10
-    categorical_features: List[str] = field(default_factory=list)
-    numerical_features: List[str] = field(default_factory=list)
+    # Defaults match scripts/generate_synthetic_data.py's schema; replace with
+    # your real feature columns.
+    categorical_features: List[str] = field(default_factory=lambda: ["feature_3"])
+    numerical_features: List[str] = field(default_factory=lambda: ["feature_1", "feature_2"])
     trend_windows: List[int] = field(default_factory=lambda: [3, 6, 12])
     drop_features: List[str] = field(default_factory=list)
     model_params: dict = field(default_factory=lambda: {
